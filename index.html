@@ -70,24 +70,41 @@
       var useAstc = forced ? forced.toLowerCase() === "astc" : supportsAstc();
       window.calderaTextures = useAstc ? "ASTC" : "DXT";
 
-      createUnityInstance(canvas, {
-        arguments: [],
-        dataUrl: "Build/" + (useAstc ? astcData : dxtData),
-        frameworkUrl: "Build/Web.framework.js.unityweb",
-        codeUrl: "Build/Web.wasm.unityweb",
-        streamingAssetsUrl: "StreamingAssets",
-        companyName: "DefaultCompany",
-        productName: "Caldera2",
-        productVersion: "4.0.5",
-        matchWebGLToCanvasSize: true,
-        // Полное разрешение экрана: холст в физических пикселях, без уменьшения.
-        devicePixelRatio: window.devicePixelRatio || 1,
-      }).then(function (unityInstance) {
-        window.unityInstance = unityInstance; // для проверки страницы (tools/check_web.cjs)
-      }).catch(function (message) {
-        console.error(message);
-        alert(message);
-      });
+      // GitHub Pages не принимает файлы больше 100 МБ: tools/publish.py режет такие файлы на части и пишет их список
+      // в Build/parts.json — тогда части скачиваются и склеиваются в один файл в памяти. Без списка — обычный файл.
+      var dataName = useAstc ? astcData : dxtData;
+      fetch("Build/parts.json", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : {}; })
+        .catch(function () { return {}; })
+        .then(function (parts) {
+          var list = parts[dataName];
+          if (!list) return "Build/" + dataName;
+          return Promise.all(list.map(function (p) {
+            return fetch("Build/" + p).then(function (r) { if (!r.ok) throw new Error("нет части " + p); return r.blob(); });
+          })).then(function (blobs) { return URL.createObjectURL(new Blob(blobs)); });
+        })
+        .then(start, function (e) { console.error(e); alert(e); });
+
+      function start(dataUrl) {
+        createUnityInstance(canvas, {
+          arguments: [],
+          dataUrl: dataUrl,
+          frameworkUrl: "Build/Web.framework.js.unityweb",
+          codeUrl: "Build/Web.wasm.unityweb",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: "DefaultCompany",
+          productName: "Caldera2",
+          productVersion: "4.0.5",
+          matchWebGLToCanvasSize: true,
+          // Полное разрешение экрана: холст в физических пикселях, без уменьшения.
+          devicePixelRatio: window.devicePixelRatio || 1,
+        }).then(function (unityInstance) {
+          window.unityInstance = unityInstance; // для проверки страницы (tools/check_web.cjs)
+        }).catch(function (message) {
+          console.error(message);
+          alert(message);
+        });
+      }
     </script>
   </body>
 </html>
